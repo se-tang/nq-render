@@ -505,7 +505,7 @@ def load_imgbed_config():
             pass
     cfg["base_url"] = _normalize_url_origin(cfg.get("base_url", ""))
     cfg["custom_domain"] = _normalize_url_origin(cfg.get("custom_domain", ""))
-    if cfg.get("md_format") not in ("plain", "heading"):
+    if cfg.get("md_format") not in ("plain", "heading", "details"):
         cfg["md_format"] = "plain"
     return cfg
 
@@ -521,7 +521,7 @@ def save_imgbed_config(data):
                 cfg[k] = str(data[k]).strip()
     cfg["base_url"] = _normalize_url_origin(cfg.get("base_url", ""))
     cfg["custom_domain"] = _normalize_url_origin(cfg.get("custom_domain", ""))
-    if cfg.get("md_format") not in ("plain", "heading"):
+    if cfg.get("md_format") not in ("plain", "heading", "details"):
         cfg["md_format"] = "plain"
     with open(_imgbed_config_path(), "w", encoding="utf-8") as f:
         json.dump(cfg, f, ensure_ascii=False, indent=2)

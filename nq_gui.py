@@ -224,12 +224,16 @@ class ImgBedDialog(tk.Toplevel):
         right_col = tk.Frame(sel_row, bg=BG_CARD)
         right_col.pack(side="left", fill="x", expand=True, padx=(8, 0))
         tk.Label(right_col, text="默认 Markdown 格式", font=FONT_SUB, bg=BG_CARD, fg=FG_SUB, anchor="w").pack(fill="x")
-        md_map = {"plain": "纯图片链接", "heading": "带小节标题 + 图片"}
+        md_map = {
+            "plain": "纯图片链接",
+            "heading": "带小节标题 + 图片",
+            "details": "折叠标题（NS / details）",
+        }
         md_var = tk.StringVar(value=md_map.get(cfg.get("md_format", "plain"), "纯图片链接"))
         self._vars["md_format"] = md_var
         ttk.Combobox(
             right_col, textvariable=md_var, state="readonly", style="Dark.TCombobox",
-            values=["纯图片链接", "带小节标题 + 图片"], font=FONT_SUB
+            values=["纯图片链接", "带小节标题 + 图片", "折叠标题（NS / details）"], font=FONT_SUB
         ).pack(fill="x", pady=(3, 0))
 
         self._msg = tk.Label(wrap, text="", font=FONT_SUB, bg=BG_ROOT, fg=FG_OK, anchor="w", wraplength=430, justify="left")
@@ -321,7 +325,13 @@ class ImgBedDialog(tk.Toplevel):
         ch = self._vars["upload_channel"].get()
         if not self._verified or ch in (self._DEFAULT_CH_LABEL, self._LOCKED_CH_LABEL):
             ch = ""
-        md_fmt = "heading" if "标题" in self._vars["md_format"].get() else "plain"
+        md_text = self._vars["md_format"].get()
+        if "折叠" in md_text:
+            md_fmt = "details"
+        elif "标题" in md_text:
+            md_fmt = "heading"
+        else:
+            md_fmt = "plain"
         data = {
             "base_url": self._vars["base_url"].get().strip(),
             "api_token": self._vars["api_token"].get().strip(),

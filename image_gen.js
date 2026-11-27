@@ -230,6 +230,12 @@
   var uploadedItems = [];
   var currentMdFormat = "plain";
 
+  var VALID_FORMATS = { plain: true, heading: true, details: true };
+  var FORMAT_NAMES = { plain: "纯图片", heading: "带标题", details: "折叠标题" };
+
+  function normalizeFormat(fmt) {
+    return VALID_FORMATS[fmt] ? fmt : "plain";
+  }
   function loadConfig() {
     if (!isLocalServer()) return Promise.resolve(imgbedCfg);
     return fetch(location.origin + "/api/config", { cache: "no-store" })
@@ -237,8 +243,8 @@
       .then(function (j) {
         if (j && j.ok && j.config) {
           imgbedCfg = j.config;
-          currentMdFormat = imgbedCfg.md_format === "heading" ? "heading" : "plain";
-          updateFormatButton();
+          currentMdFormat = normalizeFormat(imgbedCfg.md_format);
+          updateFormatButtons();
         }
         return imgbedCfg;
       })
@@ -250,24 +256,29 @@
   function formatMarkdown(items, mode) {
     return items.map(function (it) {
       var alt = cleanAlt(it.label);
+      if (mode === "details") {
+        return "### " + alt + NL + NL + "::: details 点击展开：" + alt + NL + NL + "![NodeQuality · " + alt + "](" + it.url + ")" + NL + NL + ":::";
+      }
       if (mode === "heading") {
         return "### " + it.label + NL + NL + "![" + alt + "](" + it.url + ")";
       }
       return "![" + alt + "](" + it.url + ")";
     }).join(NL + NL);
   }
-  function updateFormatButton() {
-    var b = $("nq-md-fmt-toggle");
-    if (!b) return;
-    b.textContent = currentMdFormat === "heading" ? "切换格式：带小节标题" : "切换格式：纯图片";
+  function updateFormatButtons() {
+    var btns = document.querySelectorAll(".nq-fmt-btn");
+    for (var i = 0; i < btns.length; i++) {
+      var fmt = btns[i].getAttribute("data-fmt");
+      btns[i].classList.toggle("is-active", fmt === currentMdFormat);
+    }
   }
   function renderMarkdownOutput() {
     var ta = $("nq-md-output");
     if (!ta) return "";
     var md = formatMarkdown(uploadedItems, currentMdFormat);
     ta.value = md;
-    ta.rows = Math.min(20, Math.max(5, md.split(NL).length + 1));
-    updateFormatButton();
+    ta.rows = Math.min(24, Math.max(5, md.split(NL).length + 1));
+    updateFormatButtons();
     return md;
   }
   function uploadAllToImgBed(btn) {
@@ -353,23 +364,32 @@
   }
   bind("nq-download-images", downloadAll);
   bind("nq-upload-imgbed", uploadAllToImgBed);
-  bind("nq-md-fmt-toggle", function () {
-    currentMdFormat = currentMdFormat === "heading" ? "plain" : "heading";
-    renderMarkdownOutput();
-  });
+  var fmtBtns = document.querySelectorAll(".nq-fmt-btn");
+  for (var fi = 0; fi < fmtBtns.length; fi++) {
+    (function (b) {
+      b.addEventListener("click", function () {
+        currentMdFormat = normalizeFormat(b.getAttribute("data-fmt"));
+        renderMarkdownOutput();
+        if (uploadedItems.length) {
+          setStatus("nq-md-status", "已切换为「" + (FORMAT_NAMES[currentMdFormat] || currentMdFormat) + "」格式，点击右侧按钮即可复制。", "");
+        }
+      });
+    })(fmtBtns[fi]);
+  }
   bind("nq-md-copy", function (btn) {
     var ta = $("nq-md-output");
     if (!ta || !ta.value) return;
     copyText(ta.value).then(function (ok) {
       if (ok) {
         var orig = btn.getAttribute("data-label");
-        btn.textContent = "✓ 已复制 Markdown";
-        setStatus("nq-md-status", "✓ Markdown 已复制到剪贴板，直接粘贴到博文即可。", "ok");
+        btn.textContent = "✓ 已复制";
+        setStatus("nq-md-status", "✓ 已复制「" + (FORMAT_NAMES[currentMdFormat] || currentMdFormat) + "」格式 Markdown 到剪贴板，直接粘贴即可。", "ok");
         setTimeout(function () { btn.textContent = orig; }, 1800);
       } else {
         setStatus("nq-md-status", "✗ 自动复制被浏览器拦截，请手动全选下方文本框复制。", "err");
       }
     });
   });
+  updateFormatButtons();
   loadConfig();
 })();
