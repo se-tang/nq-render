@@ -230,10 +230,11 @@
   var uploadedItems = [];
   var currentMdFormat = "plain";
 
-  var VALID_FORMATS = { plain: true, heading: true, details: true };
-  var FORMAT_NAMES = { plain: "纯图片", heading: "带标题", details: "折叠标题" };
+  var VALID_FORMATS = { plain: true, heading: true, tabs: true };
+  var FORMAT_NAMES = { plain: "纯图片", heading: "带标题", tabs: "折叠标题" };
 
   function normalizeFormat(fmt) {
+    if (fmt === "details") return "tabs";
     return VALID_FORMATS[fmt] ? fmt : "plain";
   }
   function loadConfig() {
@@ -254,11 +255,16 @@
     return (label || "").replace(/^\s*[\uD800-\uDBFF][\uDC00-\uDFFF]\s*/, "").trim() || label || "NodeQuality";
   }
   function formatMarkdown(items, mode) {
+    if (!items || !items.length) return "";
+    if (mode === "tabs") {
+      var blocks = items.map(function (it) {
+        var tabTitle = (it.label || "").replace(/^(\s*[\uD800-\uDBFF][\uDC00-\uDFFF])\s+/, "$1").trim() || cleanAlt(it.label);
+        return "::: tab-item " + tabTitle + NL + NL + "![image](" + it.url + ")" + NL + ":::";
+      });
+      return ":::: tabs" + NL + blocks.join(NL + NL) + NL + "::::";
+    }
     return items.map(function (it) {
       var alt = cleanAlt(it.label);
-      if (mode === "details") {
-        return "### " + alt + NL + NL + "::: details 点击展开：" + alt + NL + NL + "![NodeQuality · " + alt + "](" + it.url + ")" + NL + NL + ":::";
-      }
       if (mode === "heading") {
         return "### " + it.label + NL + NL + "![" + alt + "](" + it.url + ")";
       }

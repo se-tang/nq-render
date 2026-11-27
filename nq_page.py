@@ -191,7 +191,7 @@ def build_page(meta_html, comp_html, css=None, title="NodeQuality 测试报告")
         '<div class="nq-fmt-group" id="nq-md-fmt-group">'
         '<button type="button" class="nq-btn nq-btn-sm nq-fmt-btn" data-fmt="plain">纯图片</button>'
         '<button type="button" class="nq-btn nq-btn-sm nq-fmt-btn" data-fmt="heading">带标题</button>'
-        '<button type="button" class="nq-btn nq-btn-sm nq-fmt-btn" data-fmt="details">折叠标题</button>'
+        '<button type="button" class="nq-btn nq-btn-sm nq-fmt-btn" data-fmt="tabs">折叠标题</button>'
         '</div>'
         '<button type="button" class="nq-btn nq-btn-primary nq-btn-sm" id="nq-md-copy">📋 复制当前格式</button>'
         '</div>'

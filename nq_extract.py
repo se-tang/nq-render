@@ -486,6 +486,12 @@ def _normalize_url_origin(u):
     return u
 
 
+def _normalize_md_format(val):
+    if val == "details":
+        return "tabs"
+    return val if val in ("plain", "heading", "tabs") else "plain"
+
+
 def load_imgbed_config():
     cfg = dict(DEFAULT_IMGBED_CONFIG)
     cfg["available_channels"] = []
@@ -505,8 +511,7 @@ def load_imgbed_config():
             pass
     cfg["base_url"] = _normalize_url_origin(cfg.get("base_url", ""))
     cfg["custom_domain"] = _normalize_url_origin(cfg.get("custom_domain", ""))
-    if cfg.get("md_format") not in ("plain", "heading", "details"):
-        cfg["md_format"] = "plain"
+    cfg["md_format"] = _normalize_md_format(cfg.get("md_format"))
     return cfg
 
 
@@ -521,8 +526,7 @@ def save_imgbed_config(data):
                 cfg[k] = str(data[k]).strip()
     cfg["base_url"] = _normalize_url_origin(cfg.get("base_url", ""))
     cfg["custom_domain"] = _normalize_url_origin(cfg.get("custom_domain", ""))
-    if cfg.get("md_format") not in ("plain", "heading", "details"):
-        cfg["md_format"] = "plain"
+    cfg["md_format"] = _normalize_md_format(cfg.get("md_format"))
     with open(_imgbed_config_path(), "w", encoding="utf-8") as f:
         json.dump(cfg, f, ensure_ascii=False, indent=2)
     return cfg

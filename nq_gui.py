@@ -227,13 +227,13 @@ class ImgBedDialog(tk.Toplevel):
         md_map = {
             "plain": "纯图片链接",
             "heading": "带小节标题 + 图片",
-            "details": "折叠标题（NS / details）",
+            "tabs": "折叠标题（NS tabs）",
         }
         md_var = tk.StringVar(value=md_map.get(cfg.get("md_format", "plain"), "纯图片链接"))
         self._vars["md_format"] = md_var
         ttk.Combobox(
             right_col, textvariable=md_var, state="readonly", style="Dark.TCombobox",
-            values=["纯图片链接", "带小节标题 + 图片", "折叠标题（NS / details）"], font=FONT_SUB
+            values=["纯图片链接", "带小节标题 + 图片", "折叠标题（NS tabs）"], font=FONT_SUB
         ).pack(fill="x", pady=(3, 0))
 
         self._msg = tk.Label(wrap, text="", font=FONT_SUB, bg=BG_ROOT, fg=FG_OK, anchor="w", wraplength=430, justify="left")
@@ -327,7 +327,7 @@ class ImgBedDialog(tk.Toplevel):
             ch = ""
         md_text = self._vars["md_format"].get()
         if "折叠" in md_text:
-            md_fmt = "details"
+            md_fmt = "tabs"
         elif "标题" in md_text:
             md_fmt = "heading"
         else:
