@@ -1,13 +1,34 @@
-# nq-render
+<div align="center">
 
-因为 NodeQuality 脚本复制出来的图片时而无法加载、显示 404，所以做了这个小工具。
+# ⚡ nq-render
 
-填入对应的 NodeQuality 测试链接，即可将原始测试数据在本地直接渲染成高清图片——你可以自行下载保存，也可以对接图床一键上传，自动生成 Markdown 格式直接复制发布。
+**NodeQuality 原始数据本地渲染 · 高清出图 · 一键上传图床生成 Markdown**
 
-- **直接下载使用**：前往右侧 [Releases](https://github.com/se-tang/nq-render/releases/latest) 下载 `NodeQuality-Report-win64.exe` 双击运行即可。
-- **内置对接图床**：[CloudFlare-ImgBed](https://github.com/MarSeventh/CloudFlare-ImgBed)（可在 Cloudflare 上免费部署）。
+[![Release](https://img.shields.io/github/v/release/se-tang/nq-render?style=flat-square&color=4ab118&label=Release)](https://github.com/se-tang/nq-render/releases/latest)
+[![Platform](https://img.shields.io/badge/Platform-Windows-0078d6?style=flat-square)](https://github.com/se-tang/nq-render/releases/latest)
+[![ImgBed](https://img.shields.io/badge/ImgBed-CloudFlare--ImgBed-f38020?style=flat-square)](https://github.com/MarSeventh/CloudFlare-ImgBed)
 
-## 致谢
+</div>
 
-- 感谢 [sealee](https://me.niubi.online/) 提供的项目思路与启发。
-- 感谢 [NodeQuality](https://nodequality.com/) 与 [CloudFlare-ImgBed](https://github.com/MarSeventh/CloudFlare-ImgBed) 开源项目。
+> 💡 **为什么做这个项目？**
+> 因为 [NodeQuality](https://nodequality.com/) 脚本复制出来的图片链接时而失效、显示 **404**，所以做了这个小工具：直接拉取原始测试数据并在本地渲染成高清图片，彻底告别图床挂图烦恼。
+
+---
+
+## ✨ 核心功能
+
+- 🔗 **粘贴即渲染**：填入 NodeQuality 测试链接，直接将原始数据在本地逐字符还原为高清终端图片。
+- 📥 **本地自由下载**：渲染完成后可直接下载保存为本地 PNG 图片，随取随用。
+- ☁️ **一键上传图床 & 复制 Markdown**：内置对接开源图床 **[CloudFlare-ImgBed](https://github.com/MarSeventh/CloudFlare-ImgBed)**（可在 Cloudflare 上免费部署），一键按顺序上传全部图片并自动复制 Markdown 代码，直接粘贴发布博文。
+- 🧹 **零垃圾残留**：纯内存本地预览，关闭标签页即释放，不在本地堆积临时文件。
+
+## 🚀 快速开始
+
+1. 前往右侧 **[📦 Releases 发行版](https://github.com/se-tang/nq-render/releases/latest)** 下载 `NodeQuality-Report-win64.exe`，双击直接运行（免安装）。
+2. 如需自动上传图床，点击软件内 **「⚙ 图床设置」** 填入你的 [CloudFlare-ImgBed](https://github.com/MarSeventh/CloudFlare-ImgBed) 地址与鉴权信息，点击 **「测试连接」** 后选择上传渠道并保存。
+3. 粘贴 NodeQuality 测试链接 → 点击 **「▶ 生成并打开报告」** → 选择 **「下载图片」** 或 **「☁ 上传图床并复制 Markdown」** 即可发布！
+
+## 🙏 致谢
+
+- 💡 感谢 **[sealee](https://me.niubi.online/)** 提供的项目思路与启发
+- 🌐 感谢 **[NodeQuality](https://nodequality.com/)** 与 **[CloudFlare-ImgBed](https://github.com/MarSeventh/CloudFlare-ImgBed)** 开源项目
