@@ -44,6 +44,6 @@ pyinstaller --noconfirm --onefile --windowed --name "NodeQuality报告生成器"
   nq_extract.py
 ```
 
-## 📄 字体与版权说明
+## 🙏 致谢
 
-本项目**不包含、不分发任何商业字体文件**，仅在样式中按名称引用开源字体（`Noto Sans Mono CJK SC` / `Sarasa Mono SC` / `Source Han Mono SC`，SIL OFL-1.1）与用户操作系统本地自带字体（`Consolas`、`SF Mono`、`Menlo`、`NSimSun`、`Microsoft YaHei UI`）。
+感谢 [sealee](https://me.niubi.online/) 提供的项目思路与启发。
