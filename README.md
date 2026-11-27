@@ -14,7 +14,7 @@
 
 ## 🚀 快速使用（Windows）
 
-1. 在本仓库文件列表中直接下载 **`NodeQuality报告生成器.exe`**。
+1. 前往右侧 **[Releases 发行版](https://github.com/se-tang/nq-render/releases/latest)**（或直接在本仓库文件列表）下载 **`NodeQuality报告生成器.exe`**。
 2. 双击运行，粘贴 NodeQuality 报告链接（如 `https://nodequality.com/r/xxxxxxxx`）或 32 位 Token。
 3. 如需自动上传图床，点击界面上的 **「⚙ 图床设置」**：
    - 填写你的 `CloudFlare-ImgBed` 图床地址与 `API Token`（或 `authCode`）；

@@ -1,0 +1,51 @@
+name: Build and Release Windows EXE
+
+on:
+  push:
+    tags:
+      - "v*"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build-and-release:
+    runs-on: windows-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python 3.12
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Install PyInstaller
+        run: python -m pip install --upgrade pip pyinstaller
+
+      - name: Build single-file windowed EXE
+        shell: pwsh
+        run: |
+          pyinstaller --noconfirm --onefile --windowed --name "NodeQuality报告生成器" `
+            --icon "app_icon.ico" `
+            --add-data "image_gen.js;." `
+            --add-data "app_icon.ico;." `
+            --hidden-import nq_gui --exclude-module PIL --exclude-module numpy `
+            nq_extract.py
+
+      - name: Create GitHub Release
+        uses: softprops/action-gh-release@v2
+        with:
+          name: "NodeQuality 报告生成器 ${{ github.ref_name }}"
+          body: |
+            ## ✨ 主要功能
+            - 独立单文件无黑框 Windows 桌面软件，下载 `NodeQuality报告生成器.exe` 后直接双击使用，无需安装 Python。
+            - 纯内存解包与本地 HTTP 预览，关闭浏览器标签页即释放，本地零临时文件残留。
+            - 逐字符还原 NodeQuality 原始 ANSI 报告，等宽原生粗体对齐三网回程路由色块，支持一键导出高清 PNG。
+            - 内置 `CloudFlare-ImgBed` 图床配置、连接测试与动态获取已启用上传渠道，支持一键顺序上传并复制 Markdown 到剪贴板。
+
+            ## 📦 下载使用
+            下载下方附件中的 **`NodeQuality报告生成器.exe`**，双击运行即可。
+          files: |
+            dist/NodeQuality报告生成器.exe
