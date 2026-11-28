@@ -1,7 +1,7 @@
 # -*- coding: utf-8 -*-
 """NodeQuality 终端风格报告页构建器
 按 nodequality-spec.md：原始 ANSI → 屏幕网格 → 静态终端块。
-默认强制黑色（不随系统/博客主题切换），data-t="light" 可手动切浅色。
+默认强制黑色（不随系统/页面主题切换），data-t="light" 可手动切浅色。
 对比度增强：对带背景色的片段自动求解黑/白文字。
 """
 import os, re, sys
@@ -63,7 +63,7 @@ for _i in range(16):
 
 def make_classer():
     """cell -> class 回调：忠实还原 NQ 原样配色（黑/白由日志原文决定，不做对比度替换）。
-    仅为无前景色的 span 补 a-dfg（终端默认前景色），防止博客主题的全局 span 颜色规则干扰。"""
+    仅为无前景色的 span 补 a-dfg（终端默认前景色），防止页面主题的全局 span 颜色规则干扰。"""
     def classer(cell):
         if cell is None:
             return ""

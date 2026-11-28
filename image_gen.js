@@ -318,7 +318,7 @@
             btn.disabled = false;
             if (copied) {
               btn.textContent = "✓ 已上传 " + uploadedItems.length + " 张并复制 Markdown";
-              setStatus("nq-md-status", "✓ 全部 " + uploadedItems.length + " 张已按顺序上传到图床，Markdown 已自动复制到剪贴板，可直接粘贴到博文。", "ok");
+              setStatus("nq-md-status", "✓ 全部 " + uploadedItems.length + " 张已按顺序上传到图床，Markdown 已自动复制到剪贴板，可直接粘贴到论坛。", "ok");
             } else {
               btn.textContent = "✓ 已上传 " + uploadedItems.length + " 张，点击复制 Markdown";
               setStatus("nq-md-status", "✓ 全部 " + uploadedItems.length + " 张已上传完成，请点击上方「📋 复制 Markdown」按钮复制。", "ok");

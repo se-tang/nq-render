@@ -3,7 +3,7 @@
 
 用法:
     python nq_extract.py <NodeQuality链接或token>            # 生成 Markdown
-    python nq_extract.py <链接或token> --html                 # 同时生成博客可用的 HTML
+    python nq_extract.py <链接或token> --html                 # 同时生成可预览的 HTML
 
 示例:
     python nq_extract.py https://nodequality.com/r/aUw4gsJ0KVEQ5Dk04HdCph0vYASioBdF
@@ -80,7 +80,7 @@ def yesno(v):
 
 
 def code_block(text):
-    """终端原始文本 -> 代码块（压缩连续空行，方便博客阅读）"""
+    """终端原始文本 -> 代码块（压缩连续空行，方便阅读）"""
     lines = [l.rstrip() for l in strip_ansi(text).replace('\r\n', '\n').replace('\r', '\n').split('\n')]
     out, blank = [], 0
     for l in lines:

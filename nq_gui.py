@@ -349,7 +349,7 @@ class ImgBedDialog(tk.Toplevel):
         fmt_grid.columnconfigure(1, weight=1, uniform="fmt")
 
         self._card_heading = ChoiceCard(
-            fmt_grid, "📝 通用 Markdown 格式", "### 标题 + 图片链接，适配各类博客",
+            fmt_grid, "📝 通用 Markdown 格式", "### 标题 + 图片链接，适配各类论坛与平台",
             on_click=lambda: self._select_format("heading")
         )
         self._card_heading.grid(row=0, column=0, sticky="ew", padx=(0, 6))

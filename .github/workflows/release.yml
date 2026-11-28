@@ -39,24 +39,31 @@ jobs:
       - name: Generate release notes
         shell: pwsh
         run: |
-          $tag = "${{ github.ref_name }}"
-          $prevTag = git describe --tags --abbrev=0 "$tag^" 2>$null
-          if ($LASTEXITCODE -ne 0) { $prevTag = "" }
-          $prevTag = "$prevTag".Trim()
+          [Console]::OutputEncoding = [System.Text.UTF8Encoding]::new($false)
+          $OutputEncoding = [System.Text.UTF8Encoding]::new($false)
 
-          $rawNote = git for-each-ref "refs/tags/$tag" --format="%(contents)" 2>$null | Out-String
-          $rawNote = $rawNote.Trim()
+          $tag = "${{ github.ref_name }}"
+          git fetch --force origin "refs/tags/${tag}:refs/tags/${tag}" 2>$null | Out-Null
+          $objType = (git cat-file -t "refs/tags/$tag" 2>$null | Out-String).Trim()
+          $rawNote = ""
+          if ($objType -eq "tag") {
+            $rawNote = (git -c i18n.logOutputEncoding=utf-8 for-each-ref "refs/tags/$tag" --format="%(contents)" 2>$null | Out-String).Trim()
+          }
           $isGeneric = [string]::IsNullOrWhiteSpace($rawNote) -or ($rawNote -match '^Release\s+v?\d+(\.\d+)*$')
 
           $lines = New-Object System.Collections.Generic.List[string]
           if (-not $isGeneric) {
             $lines.Add($rawNote)
           } else {
+            $prevTag = git describe --tags --abbrev=0 "$tag^" 2>$null
+            if ($LASTEXITCODE -ne 0) { $prevTag = "" }
+            $prevTag = "$prevTag".Trim()
+
             $lines.Add("## 本次更新")
             if ($prevTag) {
-              $commits = git log --no-merges --pretty=format:"- %s" "$prevTag..$tag"
+              $commits = git -c i18n.logOutputEncoding=utf-8 log --no-merges --pretty=format:"- %s" "$prevTag..$tag"
             } else {
-              $commits = git log --no-merges -n 10 --pretty=format:"- %s" $tag
+              $commits = git -c i18n.logOutputEncoding=utf-8 log --no-merges -n 10 --pretty=format:"- %s" $tag
             }
             if ($commits) {
               foreach ($c in $commits) {
@@ -65,15 +72,11 @@ jobs:
                 }
               }
             } else {
-              $lines.Add("- 常规构建与维护更新")
+              $lines.Add("- 常规优化与更新")
             }
           }
 
-          if ($prevTag) {
-            $lines.Add("")
-            $lines.Add("**完整变更对比**：https://github.com/${{ github.repository }}/compare/$prevTag...$tag")
-          }
-
+          $global:LASTEXITCODE = 0
           [System.IO.File]::WriteAllText(
             (Join-Path $PWD "release_notes.md"),
             ($lines -join "`n") + "`n",
