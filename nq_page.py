@@ -151,23 +151,42 @@ def _seg_lines(raw, j):
     ends = idx[1:] + [len(lines)]
     return _trim_blank(lines[starts[j]:ends[j]])
 
+def merged_lines(log_text):
+    """ANSI 文本 → 屏幕行列表。若同时含 IPv4+IPv6 多段横幅，合并进同一页（段间留 1 空行），向原脚本 4 图靠拢。"""
+    lines, _width, warns = parse_ansi(log_text)
+    text_lines = lines_to_text(lines).split("\n")
+    idx = [i for i, t in enumerate(text_lines) if BANNER_RE.search(t)]
+    if len(idx) <= 1:
+        return _trim_blank(lines), warns
+    starts = [0] + idx[1:]
+    ends = idx[1:] + [len(lines)]
+    merged = []
+    for s, e in zip(starts, ends):
+        seg = _trim_blank(lines[s:e])
+        if not seg:
+            continue
+        if merged:
+            merged.append([])
+        merged.extend(seg)
+    return merged, warns
+
+
 def build_component(logs, token):
-    """logs: [(file_id, label, raw_text)]（缺段直接不传）→ (component_html, warns, max_width)"""
+    """logs: [(file_id, label, raw_text)]（缺段直接不传）→ (component_html, warns, max_width)。
+    双栈 v4/v6 自动合并为同一面板，最终最多产出 4 个 Tab / 4 张图。"""
     group = f"nq{token[:8]}"
     classer = make_classer()
     radios, tabs, panels = [], [], []
     warns, maxw = set(), 0
     for k, (file_id, label, raw) in enumerate(logs):
-        segs, w = segments_for(raw)
+        lines, w = merged_lines(raw)
         warns.update(w)
-        maxw = max(maxw, max(width for _, width in segs))
-        for j, (html, width) in enumerate(segs):
-            html = lines_to_html(_seg_lines(raw, j), classer)
-            rid = f"{group}-{file_id}" + ("" if len(segs) == 1 else f"-{j+1}")
-            suffix = "" if len(segs) == 1 else f" ({'v4' if j == 0 else 'v6'})"
-            radios.append(f'<input type="radio" class="nq-radio" name="{group}" id="{rid}"' + (" checked" if k == 0 and j == 0 else "") + ">")
-            tabs.append(f'<label class="nq-tab" for="{rid}">{label}{suffix}</label>')
-            panels.append(f'<pre class="nq-panel">{html}</pre>')
+        maxw = max(maxw, lines_width(lines))
+        html = lines_to_html(lines, classer)
+        rid = f"{group}-{file_id}"
+        radios.append(f'<input type="radio" class="nq-radio" name="{group}" id="{rid}"' + (" checked" if k == 0 else "") + ">")
+        tabs.append(f'<label class="nq-tab" for="{rid}">{label}</label>')
+        panels.append(f'<pre class="nq-panel">{html}</pre>')
     comp = (f'<div class="nodequality">{"".join(radios)}'
             f'<div class="nq-tabs" role="tablist">{"".join(tabs)}</div>'
             f'<div class="nq-panels">{"".join(panels)}</div>'
@@ -189,9 +208,8 @@ def build_page(meta_html, comp_html, css=None, title="NodeQuality 测试报告")
         '<span class="nq-drawer-title" style="margin:0">已生成 Markdown（按报告 Tab 顺序）</span>'
         '<div class="nq-md-actions">'
         '<div class="nq-fmt-group" id="nq-md-fmt-group">'
-        '<button type="button" class="nq-btn nq-btn-sm nq-fmt-btn" data-fmt="plain">纯图片</button>'
-        '<button type="button" class="nq-btn nq-btn-sm nq-fmt-btn" data-fmt="heading">带标题</button>'
-        '<button type="button" class="nq-btn nq-btn-sm nq-fmt-btn" data-fmt="tabs">折叠标题</button>'
+        '<button type="button" class="nq-btn nq-btn-sm nq-fmt-btn" data-fmt="heading">通用 Markdown 格式</button>'
+        '<button type="button" class="nq-btn nq-btn-sm nq-fmt-btn" data-fmt="tabs">NodeSeek 格式</button>'
         '</div>'
         '<button type="button" class="nq-btn nq-btn-primary nq-btn-sm" id="nq-md-copy">📋 复制当前格式</button>'
         '</div>'

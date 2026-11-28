@@ -459,7 +459,9 @@ _CLEANUP_REGISTERED = False
 
 NODEIMAGE_API_BASE = "https://api.nodeimage.com"
 
-DEFAULT_IMGBED_CONFIG = {
+DEFAULT_PROFILE = {
+    "id": "p1",
+    "name": "",
     "provider": "cf_imgbed",
     "base_url": "",
     "api_token": "",
@@ -468,7 +470,6 @@ DEFAULT_IMGBED_CONFIG = {
     "upload_channel": "",
     "custom_domain": "",
     "nodeimage_api_key": "",
-    "md_format": "plain",
     "available_channels": [],
 }
 
@@ -491,13 +492,41 @@ def _normalize_url_origin(u):
 
 
 def _normalize_md_format(val):
-    if val == "details":
-        return "tabs"
-    return val if val in ("plain", "heading", "tabs") else "plain"
+    return "tabs" if val in ("details", "tabs") else "heading"
 
 
 def _normalize_provider(val):
     return "nodeimage" if val == "nodeimage" else "cf_imgbed"
+
+
+def _default_profile_name(prof):
+    if prof.get("provider") == "nodeimage":
+        return "NodeImage"
+    base = prof.get("base_url", "")
+    if base:
+        host = urllib.parse.urlsplit(base).netloc
+        return host or "CloudFlare-ImgBed"
+    return "默认图床"
+
+
+def _normalize_profile(raw, fallback_id="p1"):
+    p = dict(DEFAULT_PROFILE)
+    p["available_channels"] = []
+    if isinstance(raw, dict):
+        for k in DEFAULT_PROFILE:
+            if k == "available_channels":
+                v = raw.get(k)
+                if isinstance(v, list):
+                    p[k] = [str(x).strip() for x in v if str(x).strip()]
+            elif k in raw and raw[k] is not None:
+                p[k] = str(raw[k]).strip()
+    p["id"] = str(p.get("id") or fallback_id).strip() or fallback_id
+    p["provider"] = _normalize_provider(p.get("provider"))
+    p["base_url"] = _normalize_url_origin(p.get("base_url", ""))
+    p["custom_domain"] = _normalize_url_origin(p.get("custom_domain", ""))
+    if not p["name"]:
+        p["name"] = _default_profile_name(p)
+    return p
 
 
 def is_imgbed_configured(cfg):
@@ -508,46 +537,109 @@ def is_imgbed_configured(cfg):
     return bool(str(cfg.get("base_url", "")).strip())
 
 
+def _flatten_config(profiles, active_id, md_format):
+    active = next((p for p in profiles if p["id"] == active_id), profiles[0])
+    out = {
+        "active_profile": active["id"],
+        "active_profile_name": active["name"],
+        "md_format": md_format,
+        "profiles": [dict(p, available_channels=list(p["available_channels"])) for p in profiles],
+    }
+    for k in ("provider", "base_url", "api_token", "auth_code", "upload_folder",
+              "upload_channel", "custom_domain", "nodeimage_api_key"):
+        out[k] = active[k]
+    out["available_channels"] = list(active["available_channels"])
+    return out
+
+
 def load_imgbed_config():
-    cfg = dict(DEFAULT_IMGBED_CONFIG)
-    cfg["available_channels"] = []
     p = _imgbed_config_path()
+    raw = None
     if os.path.exists(p):
         try:
             raw = json.loads(open(p, "r", encoding="utf-8").read())
-            if isinstance(raw, dict):
-                for k in DEFAULT_IMGBED_CONFIG:
-                    if k == "available_channels":
-                        v = raw.get(k)
-                        if isinstance(v, list):
-                            cfg[k] = [str(x).strip() for x in v if str(x).strip()]
-                    elif k in raw and raw[k] is not None:
-                        cfg[k] = str(raw[k]).strip()
         except Exception:
-            pass
-    cfg["provider"] = _normalize_provider(cfg.get("provider"))
-    cfg["base_url"] = _normalize_url_origin(cfg.get("base_url", ""))
-    cfg["custom_domain"] = _normalize_url_origin(cfg.get("custom_domain", ""))
-    cfg["md_format"] = _normalize_md_format(cfg.get("md_format"))
-    return cfg
+            raw = None
+
+    profiles = []
+    active_id = ""
+    md_format = "heading"
+
+    if isinstance(raw, dict) and isinstance(raw.get("profiles"), list) and raw["profiles"]:
+        seen = set()
+        for idx, item in enumerate(raw["profiles"], 1):
+            prof = _normalize_profile(item, fallback_id=f"p{idx}")
+            while prof["id"] in seen:
+                prof["id"] = f"{prof['id']}_{idx}"
+            seen.add(prof["id"])
+            profiles.append(prof)
+        active_id = str(raw.get("active_profile") or "").strip()
+        md_format = _normalize_md_format(raw.get("md_format"))
+    elif isinstance(raw, dict):
+        md_format = _normalize_md_format(raw.get("md_format"))
+        has_cf = bool(str(raw.get("base_url") or "").strip())
+        has_ni = bool(str(raw.get("nodeimage_api_key") or "").strip())
+        legacy_prov = _normalize_provider(raw.get("provider"))
+        if has_cf or (legacy_prov == "cf_imgbed" and not has_ni):
+            cf_raw = dict(raw)
+            cf_raw["provider"] = "cf_imgbed"
+            cf_raw["id"] = "cf1"
+            cf_raw["name"] = ""
+            profiles.append(_normalize_profile(cf_raw, fallback_id="cf1"))
+        if has_ni or legacy_prov == "nodeimage":
+            ni_raw = dict(raw)
+            ni_raw["provider"] = "nodeimage"
+            ni_raw["id"] = "ni1"
+            ni_raw["name"] = "NodeImage"
+            profiles.append(_normalize_profile(ni_raw, fallback_id="ni1"))
+        active_id = "ni1" if legacy_prov == "nodeimage" else profiles[0]["id"]
+
+    if not profiles:
+        profiles = [_normalize_profile({}, fallback_id="p1")]
+        active_id = "p1"
+
+    return _flatten_config(profiles, active_id, md_format)
 
 
 def save_imgbed_config(data):
-    cfg = load_imgbed_config()
-    if isinstance(data, dict):
-        for k in DEFAULT_IMGBED_CONFIG:
-            if k == "available_channels":
-                if k in data and isinstance(data[k], list):
-                    cfg[k] = [str(x).strip() for x in data[k] if str(x).strip()]
-            elif k in data and data[k] is not None:
-                cfg[k] = str(data[k]).strip()
-    cfg["provider"] = _normalize_provider(cfg.get("provider"))
-    cfg["base_url"] = _normalize_url_origin(cfg.get("base_url", ""))
-    cfg["custom_domain"] = _normalize_url_origin(cfg.get("custom_domain", ""))
-    cfg["md_format"] = _normalize_md_format(cfg.get("md_format"))
+    cur = load_imgbed_config()
+    md_format = _normalize_md_format(data.get("md_format") if isinstance(data, dict) and "md_format" in data else cur["md_format"])
+
+    if isinstance(data, dict) and isinstance(data.get("profiles"), list) and data["profiles"]:
+        profiles = []
+        seen = set()
+        for idx, item in enumerate(data["profiles"], 1):
+            prof = _normalize_profile(item, fallback_id=f"p{idx}")
+            while prof["id"] in seen:
+                prof["id"] = f"{prof['id']}_{idx}"
+            seen.add(prof["id"])
+            profiles.append(prof)
+        active_id = str(data.get("active_profile") or cur["active_profile"]).strip()
+        if not any(p["id"] == active_id for p in profiles):
+            active_id = profiles[0]["id"]
+    else:
+        profiles = [dict(p, available_channels=list(p["available_channels"])) for p in cur["profiles"]]
+        active_id = str((data.get("active_profile") if isinstance(data, dict) else "") or cur["active_profile"]).strip()
+        target_idx = next((i for i, p in enumerate(profiles) if p["id"] == active_id), 0)
+        if isinstance(data, dict):
+            merged = dict(profiles[target_idx])
+            for k in DEFAULT_PROFILE:
+                if k in data and data[k] is not None:
+                    merged[k] = data[k]
+            # 若原先是默认名，更新为新地址/类型对应的友好名称
+            if merged.get("name") in ("默认图床", "CloudFlare-ImgBed", "NodeImage", ""):
+                merged["name"] = ""
+            profiles[target_idx] = _normalize_profile(merged, fallback_id=profiles[target_idx]["id"])
+        active_id = profiles[target_idx]["id"]
+
+    to_write = {
+        "active_profile": active_id,
+        "md_format": md_format,
+        "profiles": profiles,
+    }
     with open(_imgbed_config_path(), "w", encoding="utf-8") as f:
-        json.dump(cfg, f, ensure_ascii=False, indent=2)
-    return cfg
+        json.dump(to_write, f, ensure_ascii=False, indent=2)
+    return _flatten_config(profiles, active_id, md_format)
 
 
 def _http_get_json(url, headers=None, timeout=20):

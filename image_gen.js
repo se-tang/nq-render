@@ -226,16 +226,16 @@
     el.className = "nq-status" + (kind ? (" " + kind) : "");
   }
 
-  var imgbedCfg = { base_url: "", md_format: "plain" };
+  var imgbedCfg = { base_url: "", md_format: "heading" };
   var uploadedItems = [];
-  var currentMdFormat = "plain";
+  var currentMdFormat = "heading";
 
-  var VALID_FORMATS = { plain: true, heading: true, tabs: true };
-  var FORMAT_NAMES = { plain: "纯图片", heading: "带标题", tabs: "折叠标题" };
+  var VALID_FORMATS = { heading: true, tabs: true };
+  var FORMAT_NAMES = { heading: "通用 Markdown 格式", tabs: "NodeSeek 格式" };
 
   function normalizeFormat(fmt) {
-    if (fmt === "details") return "tabs";
-    return VALID_FORMATS[fmt] ? fmt : "plain";
+    if (fmt === "details" || fmt === "tabs") return "tabs";
+    return "heading";
   }
   function loadConfig() {
     if (!isLocalServer()) return Promise.resolve(imgbedCfg);
