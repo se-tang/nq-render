@@ -457,13 +457,17 @@ _TEMP_FILES = set()
 _TEMP_LOCK = threading.Lock()
 _CLEANUP_REGISTERED = False
 
+NODEIMAGE_API_BASE = "https://api.nodeimage.com"
+
 DEFAULT_IMGBED_CONFIG = {
+    "provider": "cf_imgbed",
     "base_url": "",
     "api_token": "",
     "auth_code": "",
     "upload_folder": "",
     "upload_channel": "",
     "custom_domain": "",
+    "nodeimage_api_key": "",
     "md_format": "plain",
     "available_channels": [],
 }
@@ -492,6 +496,18 @@ def _normalize_md_format(val):
     return val if val in ("plain", "heading", "tabs") else "plain"
 
 
+def _normalize_provider(val):
+    return "nodeimage" if val == "nodeimage" else "cf_imgbed"
+
+
+def is_imgbed_configured(cfg):
+    if not isinstance(cfg, dict):
+        return False
+    if _normalize_provider(cfg.get("provider")) == "nodeimage":
+        return bool(str(cfg.get("nodeimage_api_key", "")).strip())
+    return bool(str(cfg.get("base_url", "")).strip())
+
+
 def load_imgbed_config():
     cfg = dict(DEFAULT_IMGBED_CONFIG)
     cfg["available_channels"] = []
@@ -509,6 +525,7 @@ def load_imgbed_config():
                         cfg[k] = str(raw[k]).strip()
         except Exception:
             pass
+    cfg["provider"] = _normalize_provider(cfg.get("provider"))
     cfg["base_url"] = _normalize_url_origin(cfg.get("base_url", ""))
     cfg["custom_domain"] = _normalize_url_origin(cfg.get("custom_domain", ""))
     cfg["md_format"] = _normalize_md_format(cfg.get("md_format"))
@@ -524,6 +541,7 @@ def save_imgbed_config(data):
                     cfg[k] = [str(x).strip() for x in data[k] if str(x).strip()]
             elif k in data and data[k] is not None:
                 cfg[k] = str(data[k]).strip()
+    cfg["provider"] = _normalize_provider(cfg.get("provider"))
     cfg["base_url"] = _normalize_url_origin(cfg.get("base_url", ""))
     cfg["custom_domain"] = _normalize_url_origin(cfg.get("custom_domain", ""))
     cfg["md_format"] = _normalize_md_format(cfg.get("md_format"))
@@ -584,8 +602,31 @@ def _http_get_json(url, headers=None, timeout=20):
         raise RuntimeError(f"接口返回的不是有效 JSON：{text[:160]}")
 
 
-def test_imgbed_connection(base_url, api_token="", auth_code=""):
-    """测试 CloudFlare-ImgBed 连通性与鉴权，并获取该图床实际启用的上传渠道列表。"""
+def test_nodeimage_connection(api_key, api_base=NODEIMAGE_API_BASE):
+    """测试 NodeImage (nodeimage.com) API Key 连通性与有效性。"""
+    key = str(api_key or "").strip()
+    if not key:
+        raise ValueError("请先填写 NodeImage API Key。")
+    base = _normalize_url_origin(api_base or NODEIMAGE_API_BASE)
+    try:
+        _http_get_json(f"{base}/api/v1/list", headers={"X-API-Key": key})
+    except PermissionError:
+        raise PermissionError("NodeImage API Key 无效或已失效（HTTP 401）。")
+    return {
+        "ok": True,
+        "provider": "nodeimage",
+        "channels": [],
+        "message": "NodeImage 连接成功，API Key 验证通过",
+    }
+
+
+def test_imgbed_connection(base_url="", api_token="", auth_code="",
+                           provider="cf_imgbed", nodeimage_api_key="",
+                           nodeimage_api_base=NODEIMAGE_API_BASE):
+    """测试图床连通性与鉴权（支持 CloudFlare-ImgBed 与 NodeImage）。"""
+    if _normalize_provider(provider) == "nodeimage":
+        return test_nodeimage_connection(nodeimage_api_key, api_base=nodeimage_api_base)
+
     base = _normalize_url_origin(base_url)
     if not base:
         raise ValueError("请先填写图床地址（例如 https://img.example.com）。")
@@ -603,6 +644,7 @@ def test_imgbed_connection(base_url, api_token="", auth_code=""):
                     channels.append(str(key))
         return {
             "ok": True,
+            "provider": "cf_imgbed",
             "channels": channels,
             "legacy": False,
             "message": (
@@ -615,6 +657,7 @@ def test_imgbed_connection(base_url, api_token="", auth_code=""):
         _http_get_json(f"{base}/api/userConfig", headers=headers)
         return {
             "ok": True,
+            "provider": "cf_imgbed",
             "channels": [],
             "legacy": True,
             "message": "连接成功（该图床版本未提供渠道查询接口，将使用后台默认渠道）",
@@ -625,6 +668,17 @@ def _extract_imgbed_src(payload):
     if isinstance(payload, list) and payload:
         return _extract_imgbed_src(payload[0])
     if isinstance(payload, dict):
+        links = payload.get("links")
+        if isinstance(links, dict):
+            for k in ("direct", "url", "raw", "src"):
+                v = links.get(k)
+                if isinstance(v, str) and v.strip():
+                    return v.strip()
+            md = links.get("markdown")
+            if isinstance(md, str):
+                m = re.search(r"\((https?://[^)\s]+)\)", md)
+                if m:
+                    return m.group(1).strip()
         for k in ("src", "url", "link"):
             v = payload.get(k)
             if isinstance(v, str) and v.strip():
@@ -635,33 +689,23 @@ def _extract_imgbed_src(payload):
     return ""
 
 
-def upload_to_imgbed(png_bytes, filename, cfg=None):
-    """上传 PNG 到 MarSeventh/CloudFlare-ImgBed 的 /upload 接口，返回完整图片 URL。"""
-    cfg = cfg or load_imgbed_config()
-    base_url = _normalize_url_origin(cfg.get("base_url", ""))
-    if not base_url:
-        raise ValueError("尚未配置图床地址，请先点击「图床设置」填写 CloudFlare-ImgBed 域名。")
+def _safe_png_name(filename):
     safe_name = re.sub(r"[^A-Za-z0-9_.\-\u4e00-\u9fff]", "_", str(filename or "report.png"))
     if not safe_name.lower().endswith(".png"):
         safe_name += ".png"
+    return safe_name
 
-    params = [("returnFormat", "full")]
-    if cfg.get("auth_code"):
-        params.append(("authCode", cfg["auth_code"]))
-    if cfg.get("upload_folder"):
-        params.append(("uploadFolder", cfg["upload_folder"].strip("/")))
-    if cfg.get("upload_channel"):
-        params.append(("uploadChannel", cfg["upload_channel"]))
-    upload_url = f"{base_url}/upload?{urllib.parse.urlencode(params)}"
 
-    headers = {"User-Agent": UA, "Accept": "application/json, */*"}
-    if cfg.get("api_token"):
-        headers["Authorization"] = f"Bearer {cfg['api_token']}"
+def _post_multipart_png(upload_url, png_bytes, safe_name, field_name="file", headers=None):
+    """发送 multipart/form-data 上传 PNG 并解析 JSON，被 Cloudflare 拦截时自动回退系统 curl。"""
+    base_headers = {"User-Agent": UA, "Accept": "application/json, */*"}
+    if headers:
+        base_headers.update(headers)
 
     boundary = "----NQBoundary" + uuid.uuid4().hex
     part_head = (
         f"--{boundary}\r\n"
-        f'Content-Disposition: form-data; name="file"; filename="{safe_name}"\r\n'
+        f'Content-Disposition: form-data; name="{field_name}"; filename="{safe_name}"\r\n'
         f"Content-Type: image/png\r\n\r\n"
     ).encode("utf-8")
     part_tail = f"\r\n--{boundary}--\r\n".encode("utf-8")
@@ -670,7 +714,7 @@ def upload_to_imgbed(png_bytes, filename, cfg=None):
     resp_bytes = None
     last_err = None
     try:
-        req_headers = dict(headers)
+        req_headers = dict(base_headers)
         req_headers["Content-Type"] = f"multipart/form-data; boundary={boundary}"
         req = urllib.request.Request(upload_url, data=body, headers=req_headers, method="POST")
         with urllib.request.urlopen(req, timeout=60) as resp:
@@ -687,7 +731,6 @@ def upload_to_imgbed(png_bytes, filename, cfg=None):
     except Exception as e:
         last_err = str(e)
 
-    # Cloudflare WAF 拦截 urllib 时自动回退系统 curl
     if resp_bytes is None:
         tmp_path = None
         try:
@@ -696,9 +739,9 @@ def upload_to_imgbed(png_bytes, filename, cfg=None):
                 tmp_path = tf.name
             cmd = ["curl", "-sS", "--fail-with-body", "-X", "POST", upload_url,
                    "-H", f"User-Agent: {UA}", "-H", "Accept: application/json, */*",
-                   "-F", f"file=@{tmp_path};filename={safe_name};type=image/png"]
-            if cfg.get("api_token"):
-                cmd += ["-H", f"Authorization: Bearer {cfg['api_token']}"]
+                   "-F", f"{field_name}=@{tmp_path};filename={safe_name};type=image/png"]
+            for k, v in (headers or {}).items():
+                cmd += ["-H", f"{k}: {v}"]
             p = subprocess.run(cmd, capture_output=True, timeout=60)
             if p.returncode != 0:
                 msg = (p.stdout or p.stderr).decode("utf-8", errors="replace").strip()[:300]
@@ -713,9 +756,64 @@ def upload_to_imgbed(png_bytes, filename, cfg=None):
 
     raw_text = resp_bytes.decode("utf-8", errors="replace").strip()
     try:
-        parsed = json.loads(raw_text)
+        return json.loads(raw_text), raw_text
     except Exception:
         raise RuntimeError(f"图床返回非 JSON 响应：{raw_text[:200]}")
+
+
+def upload_to_nodeimage(png_bytes, filename, cfg=None, api_base=None):
+    """上传 PNG 到 NodeImage (https://www.nodeimage.com/) 的 /api/upload 接口，返回直链 URL。"""
+    cfg = cfg or load_imgbed_config()
+    api_key = str(cfg.get("nodeimage_api_key", "")).strip()
+    if not api_key:
+        raise ValueError("尚未配置 NodeImage API Key，请先点击「⚙ 图床设置」填写并保存。")
+    base = _normalize_url_origin(api_base or NODEIMAGE_API_BASE)
+    safe_name = _safe_png_name(filename)
+    parsed, raw_text = _post_multipart_png(
+        f"{base}/api/upload",
+        png_bytes,
+        safe_name,
+        field_name="image",
+        headers={"X-API-Key": api_key},
+    )
+    if isinstance(parsed, dict) and parsed.get("success") is False:
+        err = parsed.get("error") or parsed.get("message") or raw_text[:200]
+        raise RuntimeError(f"NodeImage 上传失败：{err}")
+    src = _extract_imgbed_src(parsed)
+    if not src:
+        raise RuntimeError(f"NodeImage 返回中未找到图片链接：{raw_text[:200]}")
+    if re.match(r"^https?://", src, re.I):
+        return src
+    return "https://cdn.nodeimage.com/" + src.lstrip("/")
+
+
+def upload_to_imgbed(png_bytes, filename, cfg=None):
+    """根据配置的图床类型上传 PNG（支持 CloudFlare-ImgBed 与 NodeImage），返回完整图片 URL。"""
+    cfg = cfg or load_imgbed_config()
+    if _normalize_provider(cfg.get("provider")) == "nodeimage":
+        return upload_to_nodeimage(png_bytes, filename, cfg=cfg)
+
+    base_url = _normalize_url_origin(cfg.get("base_url", ""))
+    if not base_url:
+        raise ValueError("尚未配置图床地址，请先点击「图床设置」填写 CloudFlare-ImgBed 域名。")
+    safe_name = _safe_png_name(filename)
+
+    params = [("returnFormat", "full")]
+    if cfg.get("auth_code"):
+        params.append(("authCode", cfg["auth_code"]))
+    if cfg.get("upload_folder"):
+        params.append(("uploadFolder", cfg["upload_folder"].strip("/")))
+    if cfg.get("upload_channel"):
+        params.append(("uploadChannel", cfg["upload_channel"]))
+    upload_url = f"{base_url}/upload?{urllib.parse.urlencode(params)}"
+
+    headers = {}
+    if cfg.get("api_token"):
+        headers["Authorization"] = f"Bearer {cfg['api_token']}"
+
+    parsed, raw_text = _post_multipart_png(
+        upload_url, png_bytes, safe_name, field_name="file", headers=headers
+    )
 
     src = _extract_imgbed_src(parsed)
     if not src:
@@ -854,7 +952,8 @@ def serve_and_open(html_path=None, log_cb=None, html_content=None):
                 state["opened"] = True
                 state["last_active"] = time.monotonic()
                 state["bye_at"] = None
-                self._send_json(200, {"ok": True, "config": load_imgbed_config()})
+                cfg = load_imgbed_config()
+                self._send_json(200, {"ok": True, "config": cfg, "configured": is_imgbed_configured(cfg)})
             else:
                 self.send_response(404); self.end_headers()
 

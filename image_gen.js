@@ -293,7 +293,8 @@
       return;
     }
     loadConfig().then(function (cfg) {
-      if (!cfg || !cfg.base_url) {
+      var ready = !!(cfg && (cfg.provider === "nodeimage" ? cfg.nodeimage_api_key : cfg.base_url));
+      if (!ready) {
         var mdPanel0 = $("nq-md-panel");
         if (mdPanel0) mdPanel0.hidden = false;
         setStatus("nq-md-status", "尚未配置图床，请先在桌面软件「NodeQuality 报告生成器」中点击「⚙ 图床设置」填写并保存。", "err");

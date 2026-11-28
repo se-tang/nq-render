@@ -109,14 +109,18 @@ class HoverButton(tk.Label):
 
 
 class ImgBedDialog(tk.Toplevel):
-    """CloudFlare-ImgBed 图床配置弹窗（支持测试连接并动态获取可用上传渠道）"""
+    """图床配置弹窗（支持 CloudFlare-ImgBed 与 NodeImage）"""
     _DEFAULT_CH_LABEL = "默认（按后台设置）"
     _LOCKED_CH_LABEL = "请先点击「测试连接」获取渠道"
+    _PROVIDER_LABELS = {
+        "cf_imgbed": "CloudFlare-ImgBed",
+        "nodeimage": "NodeImage (nodeimage.com)",
+    }
 
     def __init__(self, parent, on_saved=None):
         super().__init__(parent)
         self.on_saved = on_saved
-        self.title("CloudFlare-ImgBed 图床设置")
+        self.title("图床设置（CloudFlare-ImgBed / NodeImage）")
         self.configure(bg=BG_ROOT)
         self.resizable(False, False)
         self.transient(parent)
@@ -139,64 +143,16 @@ class ImgBedDialog(tk.Toplevel):
         wrap.pack(fill="both", expand=True)
 
         tk.Label(
-            wrap, text="CloudFlare-ImgBed 图床设置", font=("Microsoft YaHei UI", 12, "bold"),
+            wrap, text="图床设置", font=("Microsoft YaHei UI", 12, "bold"),
             bg=BG_ROOT, fg=FG_MAIN, anchor="w"
         ).pack(fill="x")
         tk.Label(
-            wrap, text="填好图床地址与鉴权后点击「测试连接」，通过后即可选择该图床已启用的上传渠道。",
+            wrap, text="支持自建 CloudFlare-ImgBed 与 NodeImage 官方图床，配置保存在同目录 imgbed_config.json。",
             font=FONT_SUB, bg=BG_ROOT, fg=FG_MUTED, anchor="w"
         ).pack(fill="x", pady=(2, 12))
 
         card = tk.Frame(wrap, bg=BG_CARD, highlightbackground=BORDER, highlightthickness=1, padx=16, pady=14)
         card.pack(fill="x")
-
-        self._vars = {}
-
-        # 图床地址 + 旁边的「测试连接」按钮
-        row_base = tk.Frame(card, bg=BG_CARD)
-        row_base.pack(fill="x", pady=(0, 9))
-        tk.Label(row_base, text="图床地址 *", font=FONT_SUB, bg=BG_CARD, fg=FG_SUB, anchor="w").pack(fill="x")
-        base_line = tk.Frame(row_base, bg=BG_CARD)
-        base_line.pack(fill="x", pady=(3, 0))
-        base_var = tk.StringVar(value=cfg.get("base_url", ""))
-        self._vars["base_url"] = base_var
-        tk.Entry(
-            base_line, textvariable=base_var, font=FONT_UI, bg=BG_INPUT, fg=FG_MAIN,
-            insertbackground=FG_MAIN, relief="flat", width=34,
-            highlightbackground=BORDER, highlightcolor=ACCENT, highlightthickness=1
-        ).pack(side="left", fill="x", expand=True, ipady=5, padx=(0, 8))
-        self._btn_test = HoverButton(
-            base_line, text="测试连接", command=self._start_test,
-            primary=False, font=FONT_SUB, padx=12, pady=6
-        )
-        self._btn_test.pack(side="left")
-
-        other_fields = [
-            ("api_token", "API Token（推荐，Bearer）", True),
-            ("auth_code", "上传密码 authCode（可选，未填 Token 时使用）", True),
-            ("upload_folder", "上传目录 uploadFolder（可选，如 nodequality）", False),
-            ("custom_domain", "自定义访问域名（可选，留空用图床默认域名）", False),
-        ]
-        for key, label, is_secret in other_fields:
-            row = tk.Frame(card, bg=BG_CARD)
-            row.pack(fill="x", pady=(0, 9))
-            tk.Label(row, text=label, font=FONT_SUB, bg=BG_CARD, fg=FG_SUB, anchor="w").pack(fill="x")
-            var = tk.StringVar(value=cfg.get(key, ""))
-            self._vars[key] = var
-            tk.Entry(
-                row, textvariable=var, font=FONT_UI, bg=BG_INPUT, fg=FG_MAIN,
-                insertbackground=FG_MAIN, relief="flat", width=44,
-                show="•" if is_secret else "",
-                highlightbackground=BORDER, highlightcolor=ACCENT, highlightthickness=1
-            ).pack(fill="x", ipady=5, pady=(3, 0))
-
-        # 监听地址/鉴权变动：改动后需重新测试连接才能解锁渠道列表
-        for auth_key in ("base_url", "api_token", "auth_code"):
-            self._vars[auth_key].trace_add("write", self._on_auth_changed)
-
-        # 下拉选择行：上传渠道（测试后解锁） + Markdown 格式
-        sel_row = tk.Frame(card, bg=BG_CARD)
-        sel_row.pack(fill="x", pady=(2, 4))
 
         style = ttk.Style(self)
         style.theme_use("clam")
@@ -211,19 +167,108 @@ class ImgBedDialog(tk.Toplevel):
             foreground=[("disabled", FG_MUTED)],
         )
 
-        left_col = tk.Frame(sel_row, bg=BG_CARD)
-        left_col.pack(side="left", fill="x", expand=True, padx=(0, 8))
-        tk.Label(left_col, text="上传渠道 uploadChannel", font=FONT_SUB, bg=BG_CARD, fg=FG_SUB, anchor="w").pack(fill="x")
+        self._vars = {}
+
+        # 图床类型切换下拉框
+        row_prov = tk.Frame(card, bg=BG_CARD)
+        row_prov.pack(fill="x", pady=(0, 10))
+        tk.Label(row_prov, text="图床类型", font=FONT_SUB, bg=BG_CARD, fg=FG_SUB, anchor="w").pack(fill="x")
+        prov_init = self._PROVIDER_LABELS.get(cfg.get("provider", "cf_imgbed"), "CloudFlare-ImgBed")
+        self._vars["provider"] = tk.StringVar(value=prov_init)
+        prov_box = ttk.Combobox(
+            row_prov, textvariable=self._vars["provider"], state="readonly", style="Dark.TCombobox",
+            values=["CloudFlare-ImgBed", "NodeImage (nodeimage.com)"], font=FONT_UI, width=42
+        )
+        prov_box.pack(fill="x", pady=(3, 0))
+        prov_box.bind("<<ComboboxSelected>>", lambda _e: self._switch_provider(clear_msg=True))
+
+        # 动态容器：放置各图床专属表单（保持与下方 Markdown 格式顺序一致）
+        self._provider_host = tk.Frame(card, bg=BG_CARD)
+        self._provider_host.pack(fill="x")
+
+        # ---- 1) CloudFlare-ImgBed 表单 ----
+        self._cf_frame = tk.Frame(self._provider_host, bg=BG_CARD)
+
+        row_base = tk.Frame(self._cf_frame, bg=BG_CARD)
+        row_base.pack(fill="x", pady=(0, 9))
+        tk.Label(row_base, text="图床地址 *", font=FONT_SUB, bg=BG_CARD, fg=FG_SUB, anchor="w").pack(fill="x")
+        base_line = tk.Frame(row_base, bg=BG_CARD)
+        base_line.pack(fill="x", pady=(3, 0))
+        base_var = tk.StringVar(value=cfg.get("base_url", ""))
+        self._vars["base_url"] = base_var
+        tk.Entry(
+            base_line, textvariable=base_var, font=FONT_UI, bg=BG_INPUT, fg=FG_MAIN,
+            insertbackground=FG_MAIN, relief="flat", width=34,
+            highlightbackground=BORDER, highlightcolor=ACCENT, highlightthickness=1
+        ).pack(side="left", fill="x", expand=True, ipady=5, padx=(0, 8))
+        self._btn_cf_test = HoverButton(
+            base_line, text="测试连接", command=self._start_test,
+            primary=False, font=FONT_SUB, padx=12, pady=6
+        )
+        self._btn_cf_test.pack(side="left")
+
+        other_fields = [
+            ("api_token", "API Token（推荐，Bearer）", True),
+            ("auth_code", "上传密码 authCode（可选，未填 Token 时使用）", True),
+            ("upload_folder", "上传目录 uploadFolder（可选，如 nodequality）", False),
+            ("custom_domain", "自定义访问域名（可选，留空用图床默认域名）", False),
+        ]
+        for key, label, is_secret in other_fields:
+            row = tk.Frame(self._cf_frame, bg=BG_CARD)
+            row.pack(fill="x", pady=(0, 9))
+            tk.Label(row, text=label, font=FONT_SUB, bg=BG_CARD, fg=FG_SUB, anchor="w").pack(fill="x")
+            var = tk.StringVar(value=cfg.get(key, ""))
+            self._vars[key] = var
+            tk.Entry(
+                row, textvariable=var, font=FONT_UI, bg=BG_INPUT, fg=FG_MAIN,
+                insertbackground=FG_MAIN, relief="flat", width=44,
+                show="•" if is_secret else "",
+                highlightbackground=BORDER, highlightcolor=ACCENT, highlightthickness=1
+            ).pack(fill="x", ipady=5, pady=(3, 0))
+
+        for auth_key in ("base_url", "api_token", "auth_code"):
+            self._vars[auth_key].trace_add("write", self._on_auth_changed)
+
+        row_ch = tk.Frame(self._cf_frame, bg=BG_CARD)
+        row_ch.pack(fill="x", pady=(0, 9))
+        tk.Label(row_ch, text="上传渠道 uploadChannel", font=FONT_SUB, bg=BG_CARD, fg=FG_SUB, anchor="w").pack(fill="x")
         self._vars["upload_channel"] = tk.StringVar()
         self._ch_box = ttk.Combobox(
-            left_col, textvariable=self._vars["upload_channel"],
+            row_ch, textvariable=self._vars["upload_channel"],
             state="disabled", style="Dark.TCombobox", font=FONT_SUB
         )
         self._ch_box.pack(fill="x", pady=(3, 0))
 
-        right_col = tk.Frame(sel_row, bg=BG_CARD)
-        right_col.pack(side="left", fill="x", expand=True, padx=(8, 0))
-        tk.Label(right_col, text="默认 Markdown 格式", font=FONT_SUB, bg=BG_CARD, fg=FG_SUB, anchor="w").pack(fill="x")
+        # ---- 2) NodeImage 表单 ----
+        self._ni_frame = tk.Frame(self._provider_host, bg=BG_CARD)
+        tk.Label(
+            self._ni_frame,
+            text="官方地址：https://www.nodeimage.com（登录后可在「API」页面生成 X-API-Key）",
+            font=FONT_SUB, bg=BG_CARD, fg=FG_MUTED, anchor="w", wraplength=430, justify="left"
+        ).pack(fill="x", pady=(0, 8))
+
+        row_ni = tk.Frame(self._ni_frame, bg=BG_CARD)
+        row_ni.pack(fill="x", pady=(0, 9))
+        tk.Label(row_ni, text="NodeImage API Key *", font=FONT_SUB, bg=BG_CARD, fg=FG_SUB, anchor="w").pack(fill="x")
+        ni_line = tk.Frame(row_ni, bg=BG_CARD)
+        ni_line.pack(fill="x", pady=(3, 0))
+        ni_var = tk.StringVar(value=cfg.get("nodeimage_api_key", ""))
+        self._vars["nodeimage_api_key"] = ni_var
+        tk.Entry(
+            ni_line, textvariable=ni_var, font=FONT_UI, bg=BG_INPUT, fg=FG_MAIN,
+            insertbackground=FG_MAIN, relief="flat", width=34, show="•",
+            highlightbackground=BORDER, highlightcolor=ACCENT, highlightthickness=1
+        ).pack(side="left", fill="x", expand=True, ipady=5, padx=(0, 8))
+        self._btn_ni_test = HoverButton(
+            ni_line, text="测试连接", command=self._start_test,
+            primary=False, font=FONT_SUB, padx=12, pady=6
+        )
+        self._btn_ni_test.pack(side="left")
+
+        # ---- 公共设置：默认 Markdown 格式 ----
+        row_md = tk.Frame(card, bg=BG_CARD)
+        row_md.pack(fill="x", pady=(2, 2))
+        tk.Label(row_md, text="默认 Markdown 格式", font=FONT_SUB, bg=BG_CARD, fg=FG_SUB, anchor="w").pack(fill="x")
         md_map = {
             "plain": "纯图片链接",
             "heading": "带小节标题 + 图片",
@@ -232,7 +277,7 @@ class ImgBedDialog(tk.Toplevel):
         md_var = tk.StringVar(value=md_map.get(cfg.get("md_format", "plain"), "纯图片链接"))
         self._vars["md_format"] = md_var
         ttk.Combobox(
-            right_col, textvariable=md_var, state="readonly", style="Dark.TCombobox",
+            row_md, textvariable=md_var, state="readonly", style="Dark.TCombobox",
             values=["纯图片链接", "带小节标题 + 图片", "折叠标题（NS tabs）"], font=FONT_SUB
         ).pack(fill="x", pady=(3, 0))
 
@@ -244,15 +289,12 @@ class ImgBedDialog(tk.Toplevel):
         HoverButton(foot, text="保存设置", command=self._save, primary=True, padx=20, pady=7).pack(side="right")
         HoverButton(foot, text="取消", command=self.destroy, primary=False, padx=16, pady=7).pack(side="right", padx=(0, 8))
 
-        # 初始化渠道下拉框状态
+        # 初始化渠道下拉框与当前图床面板
         if self._verified:
             self._apply_channels(self._available_channels, preferred=cfg.get("upload_channel", ""))
-            self._msg.configure(
-                text=f"已加载上次检测到的可用渠道：{', '.join(self._available_channels)}（可随时重新测试）",
-                fg=FG_SUB
-            )
         else:
             self._lock_channels()
+        self._switch_provider(clear_msg=False)
         self._suppress_trace = False
 
         self.update_idletasks()
@@ -260,6 +302,35 @@ class ImgBedDialog(tk.Toplevel):
         py = parent.winfo_rooty() + (parent.winfo_height() - self.winfo_height()) // 2
         self.geometry(f"+{max(40, px)}+{max(40, py)}")
         _enable_dpi_and_dark_titlebar(self)
+
+    def _current_provider(self):
+        return "nodeimage" if "NodeImage" in self._vars["provider"].get() else "cf_imgbed"
+
+    def _active_test_btn(self):
+        return self._btn_ni_test if self._current_provider() == "nodeimage" else self._btn_cf_test
+
+    def _switch_provider(self, clear_msg=True):
+        prov = self._current_provider()
+        self._cf_frame.pack_forget()
+        self._ni_frame.pack_forget()
+        if prov == "nodeimage":
+            self._ni_frame.pack(fill="x")
+            if clear_msg:
+                self._msg.configure(text="请填写 NodeImage API Key，建议点击「测试连接」验证。", fg=FG_SUB)
+            elif self._vars["nodeimage_api_key"].get().strip():
+                self._msg.configure(text="已加载保存的 NodeImage API Key（可点击「测试连接」验证）。", fg=FG_SUB)
+            else:
+                self._msg.configure(text="", fg=FG_SUB)
+        else:
+            self._cf_frame.pack(fill="x")
+            if clear_msg:
+                self._msg.configure(text="", fg=FG_SUB)
+            elif self._verified:
+                self._msg.configure(
+                    text=f"已加载上次检测到的可用渠道：{', '.join(self._available_channels)}（可随时重新测试）",
+                    fg=FG_SUB
+                )
+        self.update_idletasks()
 
     def _lock_channels(self):
         self._verified = False
@@ -282,46 +353,70 @@ class ImgBedDialog(tk.Toplevel):
             return
         if self._verified:
             self._lock_channels()
-            self._msg.configure(text="地址或鉴权信息已修改，请重新点击「测试连接」获取可用渠道。", fg=AMBER)
+            if self._current_provider() == "cf_imgbed":
+                self._msg.configure(text="地址或鉴权信息已修改，请重新点击「测试连接」获取可用渠道。", fg=AMBER)
 
     def _start_test(self):
         if self._testing:
             return
+        prov = self._current_provider()
         base_url = self._vars["base_url"].get().strip()
         api_token = self._vars["api_token"].get().strip()
         auth_code = self._vars["auth_code"].get().strip()
-        if not base_url:
+        ni_key = self._vars["nodeimage_api_key"].get().strip()
+
+        if prov == "nodeimage":
+            if not ni_key:
+                self._msg.configure(text="请先填写 NodeImage API Key。", fg=FG_ERR)
+                return
+        elif not base_url:
             self._msg.configure(text="请先填写图床地址（例如 https://img.example.com）。", fg=FG_ERR)
             return
+
         self._testing = True
-        self._btn_test.set_disabled(True, "测试中…")
-        self._msg.configure(text="正在连接图床并获取可用上传渠道…", fg=AMBER)
+        btn = self._active_test_btn()
+        btn.set_disabled(True, "测试中…")
+        self._msg.configure(
+            text="正在验证 NodeImage API Key…" if prov == "nodeimage" else "正在连接图床并获取可用上传渠道…",
+            fg=AMBER
+        )
 
         def worker():
             try:
-                res = nq_extract.test_imgbed_connection(base_url, api_token, auth_code)
-                self.after(0, lambda r=res: self._on_test_ok(r))
+                res = nq_extract.test_imgbed_connection(
+                    base_url=base_url,
+                    api_token=api_token,
+                    auth_code=auth_code,
+                    provider=prov,
+                    nodeimage_api_key=ni_key,
+                )
+                self.after(0, lambda r=res, p=prov: self._on_test_ok(r, p))
             except Exception as e:
-                self.after(0, lambda err=e: self._on_test_err(err))
+                self.after(0, lambda err=e, p=prov: self._on_test_err(err, p))
 
         threading.Thread(target=worker, daemon=True).start()
 
-    def _on_test_ok(self, res):
+    def _on_test_ok(self, res, prov="cf_imgbed"):
         self._testing = False
-        self._btn_test.set_disabled(False, "测试连接")
-        cur_ch = self._vars["upload_channel"].get()
-        if cur_ch in (self._DEFAULT_CH_LABEL, self._LOCKED_CH_LABEL):
-            cur_ch = ""
-        self._apply_channels(res.get("channels") or [], preferred=cur_ch)
+        self._btn_cf_test.set_disabled(False, "测试连接")
+        self._btn_ni_test.set_disabled(False, "测试连接")
+        if prov == "cf_imgbed":
+            cur_ch = self._vars["upload_channel"].get()
+            if cur_ch in (self._DEFAULT_CH_LABEL, self._LOCKED_CH_LABEL):
+                cur_ch = ""
+            self._apply_channels(res.get("channels") or [], preferred=cur_ch)
         self._msg.configure(text="✓ " + res.get("message", "连接成功"), fg=FG_OK)
 
-    def _on_test_err(self, err):
+    def _on_test_err(self, err, prov="cf_imgbed"):
         self._testing = False
-        self._btn_test.set_disabled(False, "测试连接")
-        self._lock_channels()
+        self._btn_cf_test.set_disabled(False, "测试连接")
+        self._btn_ni_test.set_disabled(False, "测试连接")
+        if prov == "cf_imgbed":
+            self._lock_channels()
         self._msg.configure(text=f"✗ 测试失败：{err}", fg=FG_ERR)
 
     def _save(self):
+        prov = self._current_provider()
         ch = self._vars["upload_channel"].get()
         if not self._verified or ch in (self._DEFAULT_CH_LABEL, self._LOCKED_CH_LABEL):
             ch = ""
@@ -333,16 +428,21 @@ class ImgBedDialog(tk.Toplevel):
         else:
             md_fmt = "plain"
         data = {
+            "provider": prov,
             "base_url": self._vars["base_url"].get().strip(),
             "api_token": self._vars["api_token"].get().strip(),
             "auth_code": self._vars["auth_code"].get().strip(),
             "upload_folder": self._vars["upload_folder"].get().strip(),
             "upload_channel": ch,
             "custom_domain": self._vars["custom_domain"].get().strip(),
+            "nodeimage_api_key": self._vars["nodeimage_api_key"].get().strip(),
             "md_format": md_fmt,
             "available_channels": self._available_channels if self._verified else [],
         }
-        if not data["base_url"]:
+        if prov == "nodeimage" and not data["nodeimage_api_key"]:
+            self._msg.configure(text="请填写 NodeImage API Key。", fg=FG_ERR)
+            return
+        if prov == "cf_imgbed" and not data["base_url"]:
             self._msg.configure(text="请填写图床地址（例如 https://img.example.com）。", fg=FG_ERR)
             return
         try:
@@ -507,6 +607,12 @@ class NQApp:
 
     def _refresh_imgbed_badge(self):
         cfg = nq_extract.load_imgbed_config()
+        if cfg.get("provider") == "nodeimage":
+            if cfg.get("nodeimage_api_key"):
+                self._imgbed_lbl.configure(text="☁ 图床已就绪：NodeImage (nodeimage.com)", fg=FG_OK)
+            else:
+                self._imgbed_lbl.configure(text="☁ 图床未配置（可点击「⚙ 图床设置」配置）", fg=FG_MUTED)
+            return
         base = cfg.get("base_url", "")
         if base:
             self._imgbed_lbl.configure(text=f"☁ 图床已就绪：{base}", fg=FG_OK)
@@ -539,7 +645,8 @@ class NQApp:
 
     def _on_cfg_saved(self, cfg):
         self._refresh_imgbed_badge()
-        self._append_log(f"已保存图床设置：{cfg.get('base_url', '')}", "ok")
+        target = "NodeImage (nodeimage.com)" if cfg.get("provider") == "nodeimage" else cfg.get("base_url", "")
+        self._append_log(f"已保存图床设置：{target}", "ok")
 
     def _start_generate(self):
         if self._busy:
