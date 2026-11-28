@@ -48,7 +48,7 @@ def _enable_dpi_and_dark_titlebar(win):
     try:
         import ctypes
         win.update_idletasks()
-        hwnd = ctypes.windll.user32.GetParent(win.winfo_id())
+        hwnd = ctypes.windll.user32.GetParent(win.winfo_id()) or win.winfo_id()
         val = ctypes.c_int(1)
         for attr in (20, 19):
             ctypes.windll.dwmapi.DwmSetWindowAttribute(
@@ -192,12 +192,12 @@ class ImgBedDialog(tk.Toplevel):
 
     def __init__(self, parent, on_saved=None):
         super().__init__(parent)
+        self.withdraw()
         self.on_saved = on_saved
         self.title("图床与导出设置")
         self.configure(bg=BG_ROOT)
         self.resizable(False, False)
         self.transient(parent)
-        self.grab_set()
 
         ico = _resource_path("app_icon.ico")
         if os.path.exists(ico):
@@ -238,6 +238,10 @@ class ImgBedDialog(tk.Toplevel):
         py = max(20, min(py, sh - wh - 40))
         self.geometry(f"+{px}+{py}")
         _enable_dpi_and_dark_titlebar(self)
+        self.deiconify()
+        self.lift()
+        self.focus_force()
+        self.grab_set()
 
     def _build_dialog_ui(self):
         wrap = tk.Frame(self, bg=BG_ROOT, padx=22, pady=16)
@@ -628,6 +632,7 @@ class NQApp:
     def __init__(self):
         _set_app_dpi()
         self.root = tk.Tk()
+        self.root.withdraw()
         self.root.title("NodeQuality 报告生成器")
         self.root.configure(bg=BG_ROOT)
         self._busy = False
@@ -661,6 +666,8 @@ class NQApp:
         self.root.minsize(min_w, min_h)
         self.root.geometry(f"{init_w}x{init_h}+{(sw - init_w) // 2}+{(sh - init_h) // 2}")
         _enable_dpi_and_dark_titlebar(self.root)
+        self.root.deiconify()
+        self.root.lift()
 
         self._append_log("欢迎使用 NodeQuality 报告生成器。粘贴测试链接或 Token，点击「生成并打开报告」即可。", "muted")
 
